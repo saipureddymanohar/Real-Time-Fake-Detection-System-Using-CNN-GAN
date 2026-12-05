@@ -1,3 +1,10 @@
+---
+title: Real-Time Fake Detection
+sdk: gradio
+app_file: app_space.py
+python_version: "3.10"
+---
+
 #  🎭  Real-Time-Fake-Detection-System-Using-CNN-GAN
 AI-powered Deepfake Detection Web Application developed using Python, Flask, TensorFlow, CNN, OpenCV, and Librosa for detecting manipulated audio, image, and video content. The system utilizes Convolutional Neural Networks (CNN) for image classification, MFCC-based audio feature extraction for voice analysis, and OpenCV frame processing for video deepfake detection with real-time prediction capabilities through a secure Flask-based web interface.
 
@@ -87,7 +94,9 @@ The system provides real-time predictions with confidence scores and supports ap
 deepfake-detection-system/
 │
 ├── appv2.py
+├── app_space.py
 ├── requirements.txt
+├── packages.txt
 ├── audio/
 │   └── deepfake_audio_model.pkl
 ├── image/
@@ -96,8 +105,7 @@ deepfake-detection-system/
 │   ├── index.html
 │   └── login.html
 ├── Dockerfile
-├── docker-compose.prod.yml
-└── render.yaml
+└── docker-compose.prod.yml
 ```
 
 ---
@@ -124,15 +132,15 @@ pip install -r requirements.txt
 
 ## 4️⃣ Run Locally
 
+Set `SECRET_KEY`, `ADMIN_PASSWORD`, and `USER_PASSWORD` in your shell before starting the Flask app; `.env` is loaded automatically by Docker Compose, not by `python appv2.py`. The demo account is configured locally and shown on the login screen; no default password is committed.
+
 ```bash
 python appv2.py
 ```
 
-The login page displays the public demo account `user` / `123456#user`. This account is intentionally public and must not be used for sensitive data. The local-only admin defaults are `admin` / `admin123`; set a private `ADMIN_PASSWORD` for any deployment.
-
 ## Run in Docker
 
-Copy `.env.example` to `.env`, replace the secret key and admin password, then run:
+Copy `.env.example` to `.env`, fill in all blank values, then run:
 
 ```bash
 docker compose -f docker-compose.prod.yml up --build
@@ -140,18 +148,18 @@ docker compose -f docker-compose.prod.yml up --build
 
 Open `http://localhost:5000`. The `/health` endpoint reports healthy only after both inference models load. Docker Compose keeps uploaded files in a persistent volume.
 
-## Deploy as a Website (Render)
+## Free public deployment (Hugging Face Spaces)
 
-The repository includes a Render Blueprint in `render.yaml`. After this change is on the branch you want to deploy:
+This repository is configured as a Gradio Space. A free personal Hugging Face account in good standing (verified email and at least 30 days old) can host up to two ZeroGPU Spaces. Create one at [huggingface.co/new-space](https://huggingface.co/new-space):
 
-1. Connect the GitHub repository to Render and create a Blueprint from `render.yaml`.
-2. Set a private `ADMIN_PASSWORD` when prompted. Render generates `SECRET_KEY`; the public demo account is configured in the Blueprint.
-3. Use the configured 2 CPU / 4 GB web service and persistent disk; the TensorFlow inference models load in the web process and need more memory than a free web instance provides.
-4. Wait for `/health` to pass, then open the Render URL shown for the service.
+1. Select the **Gradio** SDK, **ZeroGPU** hardware, and **Public** visibility.
+2. Push this repository's current files, including both model files, to the new Space repository. The Space repository is separate from GitHub; follow the clone/push instructions shown by Hugging Face.
+3. In the Space's **Settings → Variables and secrets**, add `ADMIN_PASSWORD` and `USER_PASSWORD`. These are private settings; do not put their values in Git. The demo account is displayed on the login screen; the admin password is not.
+4. Wait for the Space build to finish and open its public URL.
 
-The container uses one Gunicorn worker to avoid loading duplicate TensorFlow models into memory. Uploaded media persists on the configured disk; model artifacts are part of the image. Review current Render pricing and upload-size limits before creating the service. This repository change does not create or publish a live service.
+ZeroGPU Spaces support Gradio, but this app's TensorFlow/scikit-learn inference runs on CPU and does not request a GPU. Image/audio inference should run within the free instance's resources; video inference samples up to 100 frames synchronously and may be slow. Free Spaces sleep after about 48 hours without activity, and uploaded files are temporary. ZeroGPU GPU quota is not used by this CPU-only app. See [ZeroGPU eligibility and limits](https://huggingface.co/docs/hub/spaces-zerogpu) and [hardware details](https://huggingface.co/docs/hub/spaces-gpus). This repository change does not create or publish a live service.
 
-For other Docker hosts, see [DEPLOYMENT_COMPLETE_GUIDE.md](DEPLOYMENT_COMPLETE_GUIDE.md).
+For detailed setup and runtime limitations, see [DEPLOYMENT_COMPLETE_GUIDE.md](DEPLOYMENT_COMPLETE_GUIDE.md).
 
 ---
 

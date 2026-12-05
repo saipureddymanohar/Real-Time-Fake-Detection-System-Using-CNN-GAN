@@ -145,11 +145,13 @@
             <button type="submit" class="login-btn">Login</button>
         </form>
 
+        {% if demo_password %}
         <div class="demo-credentials">
             <strong>Public Demo Credentials:</strong><br>
             Username: <strong>{{ demo_username }}</strong><br>
             Password: <strong>{{ demo_password }}</strong>
         </div>
+        {% endif %}
     </div>
 
     <script>

@@ -19,9 +19,7 @@ app.config['UPLOAD_FOLDER'] = os.environ.get(
 app.config['MAX_CONTENT_LENGTH'] = int(
     os.environ.get('MAX_CONTENT_LENGTH', 500 * 1024 * 1024)
 )
-app.config['SECRET_KEY'] = os.environ.get(
-    'SECRET_KEY', 'your-secret-key-change-this-in-production'
-)
+app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY')
 
 # Create uploads folder if it doesn't exist
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
@@ -235,14 +233,19 @@ def allowed_file(filename, allowed_extensions):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in allowed_extensions
 
 DEMO_USERNAME = os.environ.get('USER_USERNAME', 'user')
-DEMO_PASSWORD = os.environ.get('USER_PASSWORD', '123456#user')
+DEMO_PASSWORD = os.environ.get('USER_PASSWORD')
 
 # Fixed user accounts can be configured through environment variables.
 USERS = {
-    os.environ.get('ADMIN_USERNAME', 'admin'): os.environ.get(
-        'ADMIN_PASSWORD', 'admin123'
-    ),
-    DEMO_USERNAME: DEMO_PASSWORD
+    username: password
+    for username, password in (
+        (
+            os.environ.get('ADMIN_USERNAME', 'admin'),
+            os.environ.get('ADMIN_PASSWORD')
+        ),
+        (DEMO_USERNAME, DEMO_PASSWORD)
+    )
+    if username and password
 }
 
 def login_required(f):
