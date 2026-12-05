@@ -7,23 +7,27 @@ services:
       dockerfile: Dockerfile
     container_name: deepfake-detection-prod
     ports:
-      - "5000:5000"
+      - "${HOST_PORT:-5000}:${PORT:-5000}"
     volumes:
       - uploads_volume:/app/uploads
-      - static_volume:/app/static
-      - models_volume:/app/models
     environment:
-      - FLASK_ENV=production
-      - FLASK_APP=appv2.py
-      - PYTHONUNBUFFERED=1
-      - MAX_CONTENT_LENGTH=524288000
+      PORT: ${PORT:-5000}
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in the environment or .env file}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:?Set ADMIN_USERNAME in the environment or .env file}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in the environment or .env file}
+      USER_USERNAME: ${USER_USERNAME:?Set USER_USERNAME in the environment or .env file}
+      USER_PASSWORD: ${USER_PASSWORD:?Set USER_PASSWORD in the environment or .env file}
+      MAX_CONTENT_LENGTH: ${MAX_CONTENT_LENGTH:-524288000}
+      UPLOAD_FOLDER: /app/uploads
+      WORKERS: ${WORKERS:-1}
+      TIMEOUT: ${TIMEOUT:-600}
     restart: always
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
+      test: ["CMD-SHELL", "curl --fail --silent http://localhost:$${PORT:-5000}/health"]
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 5s
+      start_period: 120s
     networks:
       - deepfake-network
     deploy:
@@ -41,5 +45,3 @@ networks:
 
 volumes:
   uploads_volume:
-  static_volume:
-  models_volume:

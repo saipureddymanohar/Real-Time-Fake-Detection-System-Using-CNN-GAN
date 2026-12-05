@@ -86,16 +86,18 @@ The system provides real-time predictions with confidence scores and supports ap
 ```text
 deepfake-detection-system/
 │
-├── app.py
 ├── appv2.py
 ├── requirements.txt
-├── static/
-├── templates/
-├── uploads/
-├── image/
 ├── audio/
-├── models/
-└── README.md
+│   └── deepfake_audio_model.pkl
+├── image/
+│   └── best_model_image_2.keras
+├── templates/
+│   ├── index.html
+│   └── login.html
+├── Dockerfile
+├── docker-compose.prod.yml
+└── render.yaml
 ```
 
 ---
@@ -120,11 +122,36 @@ cd deepfake-detection-system
 pip install -r requirements.txt
 ```
 
-## 4️⃣ Run Flask Application
+## 4️⃣ Run Locally
 
 ```bash
 python appv2.py
 ```
+
+The login page displays the public demo account `user` / `123456#user`. This account is intentionally public and must not be used for sensitive data. The local-only admin defaults are `admin` / `admin123`; set a private `ADMIN_PASSWORD` for any deployment.
+
+## Run in Docker
+
+Copy `.env.example` to `.env`, replace the secret key and admin password, then run:
+
+```bash
+docker compose -f docker-compose.prod.yml up --build
+```
+
+Open `http://localhost:5000`. The `/health` endpoint reports healthy only after both inference models load. Docker Compose keeps uploaded files in a persistent volume.
+
+## Deploy as a Website (Render)
+
+The repository includes a Render Blueprint in `render.yaml`. After this change is on the branch you want to deploy:
+
+1. Connect the GitHub repository to Render and create a Blueprint from `render.yaml`.
+2. Set a private `ADMIN_PASSWORD` when prompted. Render generates `SECRET_KEY`; the public demo account is configured in the Blueprint.
+3. Use the configured 2 CPU / 4 GB web service and persistent disk; the TensorFlow inference models load in the web process and need more memory than a free web instance provides.
+4. Wait for `/health` to pass, then open the Render URL shown for the service.
+
+The container uses one Gunicorn worker to avoid loading duplicate TensorFlow models into memory. Uploaded media persists on the configured disk; model artifacts are part of the image. Review current Render pricing and upload-size limits before creating the service. This repository change does not create or publish a live service.
+
+For other Docker hosts, see [DEPLOYMENT_COMPLETE_GUIDE.md](DEPLOYMENT_COMPLETE_GUIDE.md).
 
 ---
 

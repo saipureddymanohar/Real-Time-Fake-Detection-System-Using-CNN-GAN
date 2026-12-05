@@ -28,3 +28,8 @@ node_modules/
 *.swo
 *~
 .vs/
+fake_audio_image_video_v4.7z
+testaudios/
+testimages/
+fake.mp4
+real.mp4

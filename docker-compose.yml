@@ -7,23 +7,27 @@ services:
       dockerfile: Dockerfile
     container_name: deepfake-detection-app
     ports:
-      - "5000:5000"
+      - "${HOST_PORT:-5000}:${PORT:-5000}"
     volumes:
-      - ./uploads:/app/uploads
-      - ./static:/app/static
-      - ./models:/app/models
+      - uploads:/app/uploads
     environment:
-      - FLASK_ENV=production
-      - FLASK_APP=appv2.py
-      - PYTHONUNBUFFERED=1
-      - MAX_CONTENT_LENGTH=524288000
+      PORT: ${PORT:-5000}
+      SECRET_KEY: ${SECRET_KEY:-local-development-only}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin123}
+      USER_USERNAME: ${USER_USERNAME:-user}
+      USER_PASSWORD: ${USER_PASSWORD:-123456#user}
+      MAX_CONTENT_LENGTH: ${MAX_CONTENT_LENGTH:-524288000}
+      UPLOAD_FOLDER: /app/uploads
+      WORKERS: ${WORKERS:-1}
+      TIMEOUT: ${TIMEOUT:-600}
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
+      test: ["CMD-SHELL", "curl --fail --silent http://localhost:$${PORT:-5000}/health"]
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 5s
+      start_period: 120s
     networks:
       - deepfake-network
 
@@ -33,4 +37,3 @@ networks:
 
 volumes:
   uploads:
-  models:

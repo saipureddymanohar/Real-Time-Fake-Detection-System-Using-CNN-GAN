@@ -13,6 +13,27 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-    - uses: actions/checkout@v4
-    - name: Build the Docker image
-      run: docker build . --file Dockerfile --tag my-image-name:$(date +%s)
+      - uses: actions/checkout@v4
+      - name: Build the Docker image
+        run: docker build . --file Dockerfile --tag deepfake-detection:ci
+      - name: Check application health
+        run: |
+          docker run --detach --rm --name deepfake-detection-smoke \
+            -p 5000:5000 \
+            -e SECRET_KEY=ci-only-secret \
+            -e ADMIN_USERNAME=admin \
+            -e ADMIN_PASSWORD=ci-only-password \
+            -e USER_USERNAME=user \
+            -e USER_PASSWORD=ci-only-password \
+            deepfake-detection:ci
+          for attempt in {1..120}; do
+            if curl --fail --silent http://127.0.0.1:5000/health; then
+              exit 0
+            fi
+            sleep 5
+          done
+          docker logs deepfake-detection-smoke
+          exit 1
+      - name: Remove smoke-test container
+        if: always()
+        run: docker rm --force deepfake-detection-smoke || true

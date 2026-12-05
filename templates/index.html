@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Security — Deepfake Detection</title>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&family=Exo+2:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --navy:       #050d1a;
+  --navy-2:     #071428;
+  --navy-3:     #0b1e3d;
+  --panel:      #0a1a2e;
+  --panel-2:    #0f2040;
+  --border:     #1a3a5c;
+  --border-hi:  #1e5a9c;
+  --cyan:       #00c8ff;
+  --cyan-dim:   rgba(0,200,255,0.15);
+  --cyan-glow:  rgba(0,200,255,0.35);
+  --blue:       #1a7fe8;
+  --blue-dim:   rgba(26,127,232,0.15);
+  --real:       #00e5a0;
+  --real-dim:   rgba(0,229,160,0.12);
+  --fake:       #ff3b5c;
+  --fake-dim:   rgba(255,59,92,0.12);
+  --text:       #c8dff5;
+  --text-muted: #5a80a8;
+  --text-dim:   #2a4a6a;
+  --yellow:     #f0c040;
+}
+
+*{margin:0;padding:0;box-sizing:border-box;}
+
+body {
+  font-family: 'Exo 2', sans-serif;
+  background: var(--navy);
+  color: var(--text);
+  min-height: 100vh;
+  display: flex;
+  overflow-x: hidden;
+}
+
+/* Scanline overlay */
+body::before {
+  content:'';position:fixed;inset:0;
+  background: repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.03) 2px,rgba(0,0,0,0.03) 4px);
+  pointer-events:none;z-index:9999;
+}
+
+/* Sidebar */
+.sidebar {
+  width:64px;min-height:100vh;
+  background:var(--navy-2);
+  border-right:1px solid var(--border);
+  display:flex;flex-direction:column;align-items:center;
+  padding:20px 0;gap:6px;flex-shrink:0;position:relative;z-index:10;
+}
+.sidebar::after {
+  content:'';position:absolute;right:0;top:0;bottom:0;width:1px;
+  background:linear-gradient(to bottom,transparent,var(--cyan) 30%,var(--cyan) 70%,transparent);
+  opacity:.3;
+}
+.sidebar-logo {
+  width:38px;height:38px;background:var(--cyan-dim);
+  border:1px solid var(--cyan);border-radius:8px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:1.2rem;margin-bottom:18px;
+  box-shadow:0 0 16px var(--cyan-glow);
+}
+.sidebar-icon {
+  width:40px;height:40px;display:flex;align-items:center;justify-content:center;
+  border-radius:8px;cursor:pointer;font-size:1.05rem;color:var(--text-muted);
+  transition:all .2s;border:1px solid transparent;
+}
+.sidebar-icon:hover{color:var(--cyan);background:var(--cyan-dim);border-color:var(--border-hi);}
+.sidebar-icon.active{color:var(--cyan);background:var(--cyan-dim);border-color:var(--cyan);box-shadow:0 0 10px var(--cyan-glow);}
+
+/* Main */
+.main{flex:1;display:flex;flex-direction:column;min-width:0;}
+
+/* Topbar */
+.topbar {
+  height:52px;background:var(--navy-2);border-bottom:1px solid var(--border);
+  display:flex;align-items:center;padding:0 24px;gap:14px;flex-shrink:0;
+}
+.topbar-title {
+  font-family:'Rajdhani',sans-serif;font-size:1.05rem;font-weight:700;
+  letter-spacing:.12em;text-transform:uppercase;color:var(--cyan);
+  text-shadow:0 0 14px var(--cyan-glow);flex:1;
+}
+.topbar-badge {
+  font-family:'Share Tech Mono',monospace;font-size:.7rem;color:var(--text-muted);
+  background:var(--navy-3);border:1px solid var(--border);
+  padding:3px 10px;border-radius:4px;letter-spacing:.06em;
+}
+.status-dot {
+  width:7px;height:7px;border-radius:50%;
+  background:var(--real);box-shadow:0 0 8px var(--real);
+  animation:blink 2s ease-in-out infinite;
+}
+.logout-btn {
+  font-family:'Rajdhani',sans-serif;font-size:.8rem;color:var(--fake);
+  background:transparent;border:1px solid var(--fake);border-radius:4px;
+  padding:4px 12px;cursor:pointer;transition:all .2s;letter-spacing:.06em;
+  margin-left:auto;
+}
+.logout-btn:hover {
+  background:rgba(255,59,92,0.15);box-shadow:0 0 8px rgba(255,59,92,0.3);
+}
+
+/* Content */
+.content{flex:1;padding:22px;display:flex;flex-direction:column;gap:18px;overflow-y:auto;}
+
+/* Stats row */
+.stats-row{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;}
+.stat-card {
+  background:var(--panel);border:1px solid var(--border);border-radius:8px;
+  padding:14px 18px;display:flex;align-items:center;gap:12px;
+  position:relative;overflow:hidden;
+}
+.stat-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;}
+.stat-card.s-total::before{background:linear-gradient(90deg,transparent,var(--cyan),transparent);}
+.stat-card.s-fake::before {background:linear-gradient(90deg,transparent,var(--fake),transparent);}
+.stat-card.s-real::before {background:linear-gradient(90deg,transparent,var(--real),transparent);}
+.stat-icon{font-size:1.5rem;width:42px;height:42px;display:flex;align-items:center;justify-content:center;border-radius:8px;background:var(--navy-3);border:1px solid var(--border);flex-shrink:0;}
+.stat-val{font-family:'Rajdhani',sans-serif;font-size:2rem;font-weight:700;line-height:1;}
+.s-total .stat-val{color:var(--cyan);}
+.s-fake  .stat-val{color:var(--fake);}
+.s-real  .stat-val{color:var(--real);}
+.stat-lbl{font-size:.73rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.08em;margin-top:2px;}
+
+/* Panel */
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:8px;overflow:hidden;}
+.panel-header{padding:11px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;background:var(--panel-2);}
+.panel-title{font-family:'Rajdhani',sans-serif;font-size:.85rem;font-weight:600;text-transform:uppercase;letter-spacing:.12em;color:var(--cyan);flex:1;}
+.panel-dot{width:6px;height:6px;border-radius:50%;background:var(--cyan);box-shadow:0 0 6px var(--cyan);}
+.panel-body{padding:18px;}
+
+/* Tabs */
+.tabs{display:flex;gap:2px;background:var(--navy-3);border:1px solid var(--border);border-radius:6px;padding:3px;margin-bottom:18px;}
+.tab-btn{
+  flex:1;background:transparent;color:var(--text-muted);border:none;
+  padding:8px 10px;font-family:'Rajdhani',sans-serif;font-size:.85rem;font-weight:600;
+  text-transform:uppercase;letter-spacing:.1em;cursor:pointer;border-radius:4px;transition:all .2s;
+  display:flex;align-items:center;justify-content:center;gap:6px;
+}
+.tab-btn:hover{color:var(--text);background:var(--panel);}
+.tab-btn.active{background:var(--panel-2);color:var(--cyan);border:1px solid var(--border-hi);box-shadow:0 0 10px rgba(0,200,255,.1);}
+
+/* Upload zone */
+.upload-zone{
+  border:2px dashed var(--border-hi);border-radius:6px;padding:32px 20px;
+  text-align:center;cursor:pointer;transition:all .25s;background:var(--blue-dim);
+  position:relative;overflow:hidden;margin-bottom:14px;
+}
+.upload-zone::before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse at 50% 0%,rgba(0,200,255,.06),transparent 70%);opacity:0;transition:opacity .3s;}
+.upload-zone:hover,.upload-zone.dragover{border-color:var(--cyan);background:var(--cyan-dim);}
+.upload-zone:hover::before,.upload-zone.dragover::before{opacity:1;}
+.upload-icon{font-size:2.2rem;display:block;margin-bottom:10px;}
+.upload-zone h3{font-family:'Rajdhani',sans-serif;font-size:.95rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--cyan);margin-bottom:6px;}
+.upload-zone p{font-size:.8rem;color:var(--text-muted);}
+.upload-zone .fmt-tag{display:inline-block;margin-top:10px;font-family:'Share Tech Mono',monospace;font-size:.7rem;color:var(--text-dim);background:var(--navy-3);border:1px solid var(--border);padding:3px 12px;border-radius:3px;letter-spacing:.06em;}
+.file-input{display:none;}
+
+/* File list */
+.file-list{display:flex;flex-direction:column;gap:5px;margin-bottom:12px;}
+.file-row{background:var(--navy-3);border:1px solid var(--border);border-radius:5px;padding:7px 12px;display:flex;align-items:center;gap:10px;font-size:.8rem;transition:border-color .2s;}
+.file-row:hover{border-color:var(--border-hi);}
+.file-row-name{flex:1;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.file-row-size{color:var(--text-muted);font-family:'Share Tech Mono',monospace;font-size:.7rem;flex-shrink:0;}
+.remove-btn{background:transparent;color:var(--fake);border:1px solid transparent;padding:2px 8px;border-radius:4px;cursor:pointer;font-size:.75rem;transition:all .2s;flex-shrink:0;}
+.remove-btn:hover{background:var(--fake-dim);border-color:var(--fake);}
+
+/* Buttons */
+.btn-row{display:flex;gap:10px;flex-wrap:wrap;}
+.btn{
+  background:linear-gradient(135deg,#1060c0,#0a40a0);
+  color:#fff;border:1px solid var(--border-hi);
+  padding:9px 22px;font-family:'Rajdhani',sans-serif;font-size:.9rem;font-weight:600;
+  letter-spacing:.1em;text-transform:uppercase;border-radius:5px;cursor:pointer;
+  transition:all .2s;position:relative;overflow:hidden;
+}
+.btn::after{content:'';position:absolute;top:0;left:-100%;width:100%;height:100%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.08),transparent);transition:left .4s;}
+.btn:hover{border-color:var(--cyan);box-shadow:0 0 16px rgba(0,200,255,.25);}
+.btn:hover::after{left:100%;}
+.btn:active{transform:scale(.98);}
+.btn:disabled{opacity:.4;cursor:not-allowed;}
+.btn-ghost{background:transparent;color:var(--text-muted);border:1px solid var(--border);}
+.btn-ghost:hover{color:var(--text);background:var(--navy-3);border-color:var(--border-hi);box-shadow:none;}
+
+/* Results */
+.results{display:flex;flex-direction:column;gap:10px;margin-top:16px;}
+.result-card{background:var(--navy-3);border:1px solid var(--border);border-radius:6px;padding:16px;display:none;animation:fadeUp .4s ease both;position:relative;overflow:hidden;}
+.result-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;}
+.result-card.real::before{background:linear-gradient(90deg,transparent,var(--real),transparent);}
+.result-card.fake::before{background:linear-gradient(90deg,transparent,var(--fake),transparent);}
+.result-card.show{display:block;}
+.result-card.real{border-color:rgba(0,229,160,.25);background:var(--real-dim);}
+.result-card.fake{border-color:rgba(255,59,92,.25);background:var(--fake-dim);}
+
+.result-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px;}
+.result-filename{font-family:'Share Tech Mono',monospace;font-size:.8rem;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60%;}
+.verdict{display:flex;align-items:center;gap:7px;padding:4px 14px;border-radius:4px;font-family:'Rajdhani',sans-serif;font-size:.88rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;flex-shrink:0;}
+.verdict-real{background:var(--real-dim);color:var(--real);border:1px solid rgba(0,229,160,.4);box-shadow:0 0 12px rgba(0,229,160,.2);}
+.verdict-fake{background:var(--fake-dim);color:var(--fake);border:1px solid rgba(255,59,92,.4);box-shadow:0 0 12px rgba(255,59,92,.2);}
+
+.conf-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:.77rem;}
+.conf-label{color:var(--text-muted);text-transform:uppercase;letter-spacing:.08em;}
+.conf-pct{font-family:'Share Tech Mono',monospace;font-size:.88rem;font-weight:700;}
+.real .conf-pct{color:var(--real);}
+.fake .conf-pct{color:var(--fake);}
+.conf-track{height:5px;background:var(--navy-2);border-radius:3px;border:1px solid var(--border);overflow:hidden;}
+.conf-fill{height:100%;border-radius:3px;transition:width .8s cubic-bezier(.16,1,.3,1);}
+.real .conf-fill{background:linear-gradient(90deg,#00b880,var(--real));}
+.fake .conf-fill{background:linear-gradient(90deg,#c0203a,var(--fake));}
+
+.media-wrap{margin:12px 0;border-radius:5px;overflow:hidden;border:1px solid var(--border);background:var(--navy);}
+.media-wrap img{display:block;width:100%;max-height:240px;object-fit:contain;}
+.media-wrap audio{display:block;width:100%;height:36px;}
+
+.vstats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid var(--border);}
+.vstat{background:var(--navy-2);border:1px solid var(--border);border-radius:5px;padding:10px;text-align:center;}
+.vstat-val{font-family:'Rajdhani',sans-serif;font-size:1.45rem;font-weight:700;line-height:1;margin-bottom:3px;}
+.vstat-label{font-size:.67rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.08em;}
+.vstat.v-fake .vstat-val{color:var(--fake);}
+.vstat.v-real .vstat-val{color:var(--real);}
+.vstat.v-total .vstat-val{color:var(--cyan);}
+.vstat-meta{grid-column:1/-1;text-align:center;font-size:.73rem;color:var(--text-muted);margin-top:4px;}
+
+.err-card{background:var(--fake-dim);border:1px solid rgba(255,59,92,.25);border-radius:6px;padding:12px 16px;font-size:.82rem;color:var(--fake);display:flex;align-items:center;gap:8px;}
+
+.loading{display:flex;flex-direction:column;align-items:center;gap:14px;padding:32px 20px;}
+.loader{width:38px;height:38px;border-radius:50%;border:2px solid var(--border);border-top-color:var(--cyan);animation:spin .7s linear infinite;}
+.loader-text{font-family:'Share Tech Mono',monospace;font-size:.77rem;color:var(--text-muted);letter-spacing:.06em;animation:blink 1.2s ease-in-out infinite;}
+
+.tab-content{display:none;}.tab-content.active{display:block;}
+
+@keyframes fadeUp{from{opacity:0;transform:translateY(14px);}to{opacity:1;transform:translateY(0);}}
+@keyframes spin{to{transform:rotate(360deg);}}
+@keyframes blink{0%,100%{opacity:1;}50%{opacity:.4;}}
+
+@media(max-width:700px){
+  .sidebar{width:48px;}
+  .stats-row{grid-template-columns:1fr;}
+  .panel-body{padding:12px;}
+  .vstats{grid-template-columns:1fr 1fr;}
+}
+</style>
+</head>
+<body>
+
+<nav class="sidebar">
+  <div class="sidebar-logo">🛡️</div>
+  <div class="sidebar-icon active" title="Detection">🔍</div>
+  <div class="sidebar-icon" title="Dashboard">📊</div>
+  <div class="sidebar-icon" title="History">🗂️</div>
+  <div class="sidebar-icon" title="Reports">📄</div>
+  <div class="sidebar-icon" title="Settings" style="margin-top:auto">⚙️</div>
+</nav>
+
+<div class="main">
+  <div class="topbar">
+    <div class="topbar-title">AI Security System — Deepfake Detection</div>
+    <div class="topbar-badge">CNN + GAN MODEL v2.1</div>
+    <div class="topbar-badge" id="clock">--:--:--</div>
+    <div class="status-dot" title="System Online"></div>
+    <button class="logout-btn" onclick="logout()">🚪 Logout</button>
+  </div>
+
+  <div class="content">
+
+    <!-- Stats -->
+    <div class="stats-row">
+      <div class="stat-card s-total">
+        <div class="stat-icon">📋</div>
+        <div><div class="stat-val" id="statTotal">0</div><div class="stat-lbl">Total Analysed</div></div>
+      </div>
+      <div class="stat-card s-fake">
+        <div class="stat-icon">⚠️</div>
+        <div><div class="stat-val" id="statFake">0</div><div class="stat-lbl">Fake Detected</div></div>
+      </div>
+      <div class="stat-card s-real">
+        <div class="stat-icon">✅</div>
+        <div><div class="stat-val" id="statReal">0</div><div class="stat-lbl">Real Detected</div></div>
+      </div>
+    </div>
+
+    <!-- Detection panel -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-dot"></div>
+        <div class="panel-title">Media Analysis — Upload &amp; Detect</div>
+      </div>
+      <div class="panel-body">
+
+        <div class="tabs">
+          <button class="tab-btn active" data-tab="image">🖼️ Image</button>
+          <button class="tab-btn" data-tab="audio">🔊 Audio</button>
+          <button class="tab-btn" data-tab="video">🎬 Video</button>
+        </div>
+
+        <!-- Image -->
+        <div id="image" class="tab-content active">
+          <div class="upload-zone" id="imageUploadArea">
+            <span class="upload-icon">🖼️</span>
+            <h3>Upload Image Files</h3>
+            <p>Drag &amp; drop files here or click to browse</p>
+            <span class="fmt-tag">JPG · PNG · BMP · GIF</span>
+            <input type="file" id="imageInput" class="file-input" accept=".jpg,.jpeg,.png,.bmp,.gif" multiple>
+          </div>
+          <div id="imageFileList" class="file-list"></div>
+          <div class="btn-row">
+            <button class="btn" id="imageDetectBtn" style="display:none">▶ Start Detection</button>
+            <button class="btn btn-ghost" id="imageClearBtn" style="display:none">✕ Clear</button>
+          </div>
+          <div class="results" id="imageResults"></div>
+        </div>
+
+        <!-- Audio -->
+        <div id="audio" class="tab-content">
+          <div class="upload-zone" id="audioUploadArea">
+            <span class="upload-icon">🔊</span>
+            <h3>Upload Audio Files</h3>
+            <p>Drag &amp; drop files here or click to browse</p>
+            <span class="fmt-tag">WAV · MP3 · M4A · FLAC · OGG</span>
+            <input type="file" id="audioInput" class="file-input" accept=".wav,.mp3,.m4a,.flac,.ogg" multiple>
+          </div>
+          <div id="audioFileList" class="file-list"></div>
+          <div class="btn-row">
+            <button class="btn" id="audioDetectBtn" style="display:none">▶ Start Detection</button>
+            <button class="btn btn-ghost" id="audioClearBtn" style="display:none">✕ Clear</button>
+          </div>
+          <div class="results" id="audioResults"></div>
+        </div>
+
+        <!-- Video -->
+        <div id="video" class="tab-content">
+          <div class="upload-zone" id="videoUploadArea">
+            <span class="upload-icon">🎬</span>
+            <h3>Upload Video Files</h3>
+            <p>Frames sampled &amp; analysed — ≥10% fake frames flags the video</p>
+            <span class="fmt-tag">MP4 · AVI · MOV · MKV · WEBM · FLV</span>
+            <input type="file" id="videoInput" class="file-input" accept=".mp4,.avi,.mov,.mkv,.webm,.flv" multiple>
+          </div>
+          <div id="videoFileList" class="file-list"></div>
+          <div class="btn-row">
+            <button class="btn" id="videoDetectBtn" style="display:none">▶ Start Detection</button>
+            <button class="btn btn-ghost" id="videoClearBtn" style="display:none">✕ Clear</button>
+          </div>
+          <div class="results" id="videoResults"></div>
+        </div>
+
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  // Clock
+  const clockEl = document.getElementById('clock');
+  setInterval(() => { clockEl.textContent = new Date().toLocaleTimeString('en-GB'); }, 1000);
+
+  // Counters
+  const counters = {total:0,fake:0,real:0};
+  function updateCounters(results) {
+    results.forEach(r => {
+      if (r.error) return;
+      counters.total++;
+      if (r.label==='Fake') counters.fake++; else counters.real++;
+    });
+    document.getElementById('statTotal').textContent = counters.total;
+    document.getElementById('statFake').textContent  = counters.fake;
+    document.getElementById('statReal').textContent  = counters.real;
+  }
+
+  const state = {image:[],audio:[],video:[]};
+
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const tab = btn.dataset.tab;
+      document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+      btn.classList.add('active');
+      document.querySelectorAll('.tab-content').forEach(c=>c.classList.remove('active'));
+      document.getElementById(tab).classList.add('active');
+    });
+  });
+
+  ['image','audio','video'].forEach(t => setupUpload(t));
+
+  function setupUpload(type) {
+    const area   = document.getElementById(`${type}UploadArea`);
+    const input  = document.getElementById(`${type}Input`);
+    const detect = document.getElementById(`${type}DetectBtn`);
+    const clear  = document.getElementById(`${type}ClearBtn`);
+
+    area.addEventListener('click', () => input.click());
+    input.addEventListener('change', e => { state[type]=Array.from(e.target.files); renderList(type); });
+    area.addEventListener('dragover', e=>{e.preventDefault();area.classList.add('dragover');});
+    area.addEventListener('dragleave', ()=>area.classList.remove('dragover'));
+    area.addEventListener('drop', e=>{
+      e.preventDefault();area.classList.remove('dragover');
+      state[type]=Array.from(e.dataTransfer.files);renderList(type);
+    });
+    detect.addEventListener('click', ()=>runDetection(type));
+    clear.addEventListener('click', ()=>{
+      state[type]=[];input.value='';renderList(type);
+      document.getElementById(`${type}Results`).innerHTML='';
+    });
+  }
+
+  function renderList(type) {
+    const list   = document.getElementById(`${type}FileList`);
+    const detect = document.getElementById(`${type}DetectBtn`);
+    const clear  = document.getElementById(`${type}ClearBtn`);
+    const files  = state[type];
+    if (!files.length){list.innerHTML='';detect.style.display='none';clear.style.display='none';return;}
+    detect.style.display='';clear.style.display='';
+    list.innerHTML = files.map((f,i)=>`
+      <div class="file-row">
+        <span class="file-row-name" title="${f.name}">${f.name}</span>
+        <span class="file-row-size">${(f.size/1024/1024).toFixed(2)} MB</span>
+        <button class="remove-btn" onclick="removeFile('${type}',${i})">✕</button>
+      </div>`).join('');
+  }
+
+  function removeFile(type,idx){state[type].splice(idx,1);renderList(type);}
+
+  async function runDetection(type) {
+    if (!state[type].length) return;
+    const btn = document.getElementById(`${type}DetectBtn`);
+    const res = document.getElementById(`${type}Results`);
+    btn.disabled = true;
+    res.innerHTML = `<div class="loading"><div class="loader"></div><span class="loader-text">ANALYSING ${type.toUpperCase()} FILES…</span></div>`;
+
+    const form = new FormData();
+    state[type].forEach(f=>form.append('files',f));
+    const endpoints={image:'/api/detect-image',audio:'/api/detect-audio',video:'/api/detect-video'};
+
+    try {
+      const r    = await fetch(endpoints[type],{method:'POST',body:form});
+      const data = await r.json();
+      if (data.error){showErr(res,data.error);return;}
+      updateCounters(data.results);
+      renderResults(type,data.results,res);
+    } catch(e){showErr(res,e.message);}
+    finally{btn.disabled=false;}
+  }
+
+  function showErr(container,msg){container.innerHTML=`<div class="err-card">⚠️ ${msg}</div>`;}
+
+  function renderResults(type,results,container) {
+    container.innerHTML='';
+    if (!results?.length){container.innerHTML='<div style="text-align:center;color:var(--text-dim);padding:20px;font-size:.82rem;font-family:Share Tech Mono,monospace">NO RESULTS</div>';return;}
+
+    results.forEach(r=>{
+      if (r.error){
+        container.insertAdjacentHTML('beforeend',`<div class="err-card">⚠️ ${r.filename||''} — ${r.error}</div>`);return;
+      }
+      const isReal = r.label==='Real';
+      const pct    = Math.round(r.confidence*100);
+      const cls    = isReal?'real':'fake';
+      const vCls   = isReal?'verdict-real':'verdict-fake';
+      const icon   = isReal?'✔ REAL':'✘ FAKE';
+
+      let media='';
+      if (type==='image'&&r.file_url) media=`<div class="media-wrap"><img src="${r.file_url}" alt="${r.filename}"></div>`;
+      else if (type==='audio'&&r.file_url) media=`<div class="media-wrap"><audio controls><source src="${r.file_url}"></audio></div>`;
+
+      let vstats='';
+      if (type==='video'&&r.total_frames_sampled!==undefined)
+        vstats=`<div class="vstats">
+          <div class="vstat v-total"><div class="vstat-val">${r.total_frames_sampled}</div><div class="vstat-label">Sampled</div></div>
+          <div class="vstat v-fake"><div class="vstat-val">${r.fake_frames_count}</div><div class="vstat-label">Fake Frames</div></div>
+          <div class="vstat v-real"><div class="vstat-val">${r.real_frames_count}</div><div class="vstat-label">Real Frames</div></div>
+          <div class="vstat-meta">${r.fake_frame_ratio}% fake detected · threshold ${r.fake_threshold_pct}%</div>
+        </div>`;
+
+      container.insertAdjacentHTML('beforeend',`
+        <div class="result-card ${cls} show">
+          <div class="result-top">
+            <span class="result-filename" title="${r.filename}">${r.filename}</span>
+            <span class="verdict ${vCls}">${icon}</span>
+          </div>
+          ${media}
+          <div class="conf-row">
+            <span class="conf-label">Confidence Score</span>
+            <span class="conf-pct">${pct}%</span>
+          </div>
+          <div class="conf-track">
+            <div class="conf-fill" style="width:${pct}%"></div>
+          </div>
+          ${vstats}
+        </div>`);
+    });
+  }
+
+  function logout() {
+    window.location.href = '/logout';
+  }
+</script>
+</body>
+</html>
